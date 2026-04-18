@@ -1,0 +1,89 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- Entities ---
+
+    // USERS
+    match /users/{userId} {
+      // Allow read for search/contact features
+      allow read: if isSignedIn();
+      
+      // Allow write only by owner
+      allow create, update: if isOwner(userId) && 
+        isValidUser(incoming()) && 
+        (request.method == 'create' || (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'isOnline', 'avatarUrl', 'updatedAt', 'username'])));
+      
+      function isValidUser(data) {
+        return data.uid == request.auth.uid &&
+               data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+               data.email == request.auth.token.email &&
+               (data.username == null || (data.username is string && data.username.size() >= 3 && data.username.size() <= 30));
+      }
+    }
+
+    // CONNECTION REQUESTS
+    match /connectionRequests/{requestId} {
+      allow read: if isSignedIn() && (request.auth.uid == resource.data.fromId || request.auth.uid == resource.data.toId);
+      allow create: if isSignedIn() && incoming().fromId == request.auth.uid && isValidConnection(incoming());
+      allow update: if isSignedIn() && (request.auth.uid == resource.data.toId) && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isSignedIn() && (request.auth.uid == resource.data.fromId || request.auth.uid == resource.data.toId);
+
+      function isValidConnection(data) {
+        return data.fromId is string && data.toId is string && data.status in ['pending', 'accepted', 'ignored'];
+      }
+    }
+
+    // CHATS
+    match /chats/{chatId} {
+      // Users can see chats they are part of
+      allow read: if isSignedIn() && request.auth.uid in existing().participants;
+      
+      // Allow creation of a chat if the creator is one of the participants
+      allow create: if isSignedIn() && 
+        request.auth.uid in incoming().participants && 
+        isValidChat(incoming());
+      
+      // Allow metadata updates (lastMessage, updatedAt) by participants
+      allow update: if isSignedIn() && 
+        request.auth.uid in existing().participants &&
+        isValidChat(incoming()) &&
+        incoming().participants == existing().participants &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'lastMessageSenderId', 'unreadCounts']);
+
+      function isValidChat(data) {
+        return data.participants is list && 
+               data.participants.size() == 2 &&
+               data.updatedAt != null;
+      }
+
+      // MESSAGES SUBCOLLECTION
+      match /messages/{messageId} {
+        // Inherit chat access
+        allow read: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        
+        // Allow writing messages if part of the chat
+        allow create: if isSignedIn() && 
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+          incoming().senderId == request.auth.uid &&
+          isValidMessage(incoming());
+
+        function isValidMessage(data) {
+          return data.text is string && data.text.size() > 0 && data.text.size() < 5000 &&
+                 data.senderId == request.auth.uid;
+        }
+      }
+    }
+  }
+}

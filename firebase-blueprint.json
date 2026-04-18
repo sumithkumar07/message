@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Public and private user information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID from Firebase Auth" },
+        "name": { "type": "string", "description": "Display name" },
+        "username": { "type": "string", "description": "Unique @handle for discovery" },
+        "email": { "type": "string", "description": "User email" },
+        "avatarUrl": { "type": "string", "description": "Profile picture URL" },
+        "status": { "type": "string", "description": "Availability status" },
+        "isOnline": { "type": "boolean", "description": "Current online status" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "username"]
+    },
+    "ConnectionRequest": {
+      "title": "Connection Request",
+      "description": "Managed handshake between two users before a chat is established",
+      "type": "object",
+      "properties": {
+        "fromId": { "type": "string", "description": "Sender UID" },
+        "toId": { "type": "string", "description": "Receiver UID" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "ignored"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "senderInfo": { "type": "object", "description": "Basic sender profile for display" }
+      },
+      "required": ["fromId", "toId", "status", "createdAt"]
+    },
+    "Chat": {
+      "title": "Conversation Metadata",
+      "description": "Metadata for a chat thread between participants",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "description": "List of user UIDs in the chat" },
+        "participantNames": { "type": "object", "description": "Map of UID to Name for quick display" },
+        "participantAvatars": { "type": "object", "description": "Map of UID to Avatar URL" },
+        "lastMessage": { "type": "string", "description": "Content of the most recent message" },
+        "lastMessageTime": { "type": "string", "format": "date-time" },
+        "lastMessageSenderId": { "type": "string" },
+        "unreadCounts": { "type": "object", "description": "Map of UID to number of unread messages" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message Content",
+      "description": "An individual message within a chat thread",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "description": "Message text content" },
+        "senderId": { "type": "string", "description": "UID of the user who sent the message" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] }
+      },
+      "required": ["text", "senderId", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "connectionRequests/{requestId}": {
+      "schema": "ConnectionRequest",
+      "description": "Pending and historical connection requests"
+    },
+    "chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Conversation metadata documents"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages subcollection within a chat"
+    }
+  }
+}
